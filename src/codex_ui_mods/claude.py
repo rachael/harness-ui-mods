@@ -27,11 +27,16 @@ def native_ownership(command='claude', plugin_name='info-pane'):
         # unsupported rather than being coerced to a truthy/falsy value.
         if any(key in entry and type(entry[key]) is not bool for key in ('enabled', 'projectEnabled')):
             raise Error('Claude plugin listing contains a malformed enabled state')
+        # Claude Code's built-in plugins (``name@builtin``) ship inside the CLI
+        # and list no installPath. Only they may omit it; a present value is
+        # still checked, and every other entry still requires an absolute path.
+        if 'installPath' not in entry and identifier.endswith('@builtin'):
+            continue
         path = entry.get('installPath')
         if not isinstance(path, str) or not path or any(ord(char) < 32 for char in path) or not Path(path).is_absolute():
             raise Error('Claude plugin listing contains a malformed installPath')
     matches = [entry for entry in listing if entry['id'].split('@', 1)[0] == plugin_name
-               and not entry['id'].endswith('@skills-dir')]
+               and not entry['id'].endswith(('@skills-dir', '@builtin'))]
     enabled = [entry for entry in matches if entry.get('enabled') is True or entry.get('projectEnabled') is True]
     if len(enabled) > 1:
         raise Error('multiple native info-pane owners are enabled; choose one in Claude before managed installation')

@@ -184,7 +184,10 @@ class NativeOwnershipTests(unittest.TestCase):
                    dict(good,id='info-pane@'),dict(good,enabled='false'),
                    dict(good,enabled=1),dict(good,projectEnabled=None),
                    dict(good,installPath=None),dict(good,installPath=[]),
-                   dict(good,installPath='relative/cache'),dict(good,installPath='/cache\x00bad')]
+                   dict(good,installPath='relative/cache'),dict(good,installPath='/cache\x00bad'),
+                   {k:v for k,v in good.items() if k!='installPath'},
+                   {'id':'fixture@builtin','enabled':True,'installPath':'relative/cache'},
+                   {'id':'fixture@builtin','enabled':True,'installPath':None}]
         for bad in malformed:
             with self.subTest(entry=bad):
                 atomic_json(self.registry,[bad])
@@ -210,6 +213,23 @@ class NativeOwnershipTests(unittest.TestCase):
             self.assertEqual(selected,entry);self.assertEqual(listing[0],unrelated)
         atomic_json(self.registry,[unrelated])
         self.assertIsNone(native_ownership(str(self.command))[0])
+
+    def test_builtin_entries_without_install_path_are_accepted(self):
+        from codex_ui_mods.claude import native_ownership
+        # Shape of Claude Code 2.1.332's built-in plugins (synthetic names):
+        # they ship inside the CLI and list no installPath.
+        builtins=[{'id':'cc-plugin-fixture@builtin','version':'unknown','scope':'user','enabled':True,'hasUserConfig':True},
+                  {'id':'cc-plugin-other@builtin','version':'unknown','scope':'user','enabled':False}]
+        native=self.entry(True)
+        atomic_json(self.registry,[*builtins,native])
+        selected,listing=native_ownership(str(self.command))
+        self.assertEqual(selected,native);self.assertEqual(listing[:2],builtins)
+        result=install(self.source,None,str(self.command),dry_run=True)
+        self.assertEqual(result['ownership'],'native');self.assertEqual(result['plugin_ref'],'info-pane@harness-ui-mods')
+        atomic_json(self.registry,[*builtins,{'id':'info-pane@builtin','enabled':True}])
+        self.assertIsNone(native_ownership(str(self.command))[0])
+        probe=install(self.source,self.user/'.claude/skills/info-pane',str(self.command),dry_run=True)
+        self.assertEqual(probe['ownership'],'legacy');self.assertFalse(probe['changed'])
 
     def test_legacy_enabled_blocks_native_duplicate_and_disabled_is_readonly(self):
         legacy={'id':'info-pane@skills-dir','installPath':str(self.user/'.claude/skills/info-pane'),'enabled':True,'scope':'user'}
